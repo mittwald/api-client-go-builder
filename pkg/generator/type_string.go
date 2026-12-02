@@ -50,6 +50,11 @@ func (o *StringType) BuildExample(*GeneratorContext, int, int) any {
 }
 
 func (o *StringType) EmitToString(ref string, _ *GeneratorContext) string {
+	// Named string types (like "type HashPrefix string") need an explicit
+	// conversion when used where a plain string is expected.
+	if o.Names.ForceNamedType {
+		return fmt.Sprintf("string(%s)", ref)
+	}
 	return ref
 }
 
