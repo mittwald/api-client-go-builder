@@ -13,6 +13,10 @@ func BuildTypeFromSchema(names SchemaName, schema *base.SchemaProxy, knownTypes 
 		return &ReferenceType{BaseType: baseType, DeclaredNames: names, Target: schema.GetReference()}, nil
 	}
 
+	if inner, ok := nullableComposition(schema); ok {
+		return buildNullableComposition(baseType, inner, knownTypes)
+	}
+
 	if len(schema.Schema().OneOf) > 0 {
 		alternativeTypes := make([]SchemaType, len(schema.Schema().OneOf))
 		for i, altSchema := range schema.Schema().OneOf {
@@ -103,7 +107,9 @@ func BuildTypeFromSchema(names SchemaName, schema *base.SchemaProxy, knownTypes 
 }
 
 func GuessTypeFromSchema(schema *base.SchemaProxy) (string, error) {
-	schemaTypes := schema.Schema().Type
+	// OpenAPI 3.1+ marks a nullable schema with "null" in its type list instead of `nullable: true`. Like
+	// `nullable` on a plain type, it does not change the generated type.
+	schemaTypes := withoutNullType(schema.Schema().Type)
 
 	if len(schemaTypes) == 1 {
 		return schemaTypes[0], nil
@@ -127,4 +133,60 @@ func GuessTypeFromSchema(schema *base.SchemaProxy) (string, error) {
 	}
 
 	return "unknown", nil
+}
+
+func withoutNullType(schemaTypes []string) []string {
+	result := make([]string, 0, len(schemaTypes))
+	for _, schemaType := range schemaTypes {
+		if schemaType != "null" {
+			result = append(result, schemaType)
+		}
+	}
+	return result
+}
+
+func isNullSchema(schema *base.SchemaProxy) bool {
+	if schema.IsReference() {
+		return false
+	}
+	schemaTypes := schema.Schema().Type
+	return len(schemaTypes) == 1 && schemaTypes[0] == "null"
+}
+
+// nullableComposition recognises how OpenAPI 3.1+ marks a reference or composition as nullable:
+// `anyOf: [<$ref, allOf, oneOf or anyOf>, {type: "null"}]`, where OpenAPI 3.0 had `nullable: true` next to it.
+// It returns the composition.
+func nullableComposition(schema *base.SchemaProxy) (*base.SchemaProxy, bool) {
+	anyOf := schema.Schema().AnyOf
+	if len(anyOf) != 2 {
+		return nil, false
+	}
+
+	switch {
+	case isNullSchema(anyOf[1]) && !isNullSchema(anyOf[0]):
+		return anyOf[0], true
+	case isNullSchema(anyOf[0]) && !isNullSchema(anyOf[1]):
+		return anyOf[1], true
+	default:
+		return nil, false
+	}
+}
+
+// buildNullableComposition builds the type of a nullable composition the way the OpenAPI 3.0 form
+// (`nullable: true` next to the composition) is built, so that both spec versions generate the same client.
+func buildNullableComposition(baseType BaseType, inner *base.SchemaProxy, knownTypes *TypeStore) (SchemaType, error) {
+	names := baseType.Names
+
+	// `allOf` with a single entry plus `nullable` declares a field as explicitly nullable, see below.
+	if !inner.IsReference() && len(inner.Schema().AllOf) == 1 {
+		innerType, err := BuildTypeFromSchema(names, inner.Schema().AllOf[0], knownTypes)
+		if err != nil {
+			return nil, fmt.Errorf("error building inner type for %s: %w", names.StructName, err)
+		}
+
+		return &ExplicitlyNullableType{BaseType: baseType, InnerType: innerType}, nil
+	}
+
+	// Next to `$ref`, `oneOf` or a longer `allOf`, OpenAPI 3.0 generation ignores `nullable`.
+	return BuildTypeFromSchema(names, inner, knownTypes)
 }

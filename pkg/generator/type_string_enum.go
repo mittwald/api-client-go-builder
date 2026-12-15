@@ -5,7 +5,7 @@ import (
 	"github.com/mittwald/api-client-go-builder/pkg/generatorx"
 	"github.com/mittwald/api-client-go-builder/pkg/util"
 	"github.com/moznion/gowrtr/generator"
-	"gopkg.in/yaml.v3"
+	"github.com/pb33f/go-yaml"
 	"strings"
 )
 
@@ -17,10 +17,14 @@ type StringEnumType struct {
 }
 
 func NewStringEnumTypeFromYamlNodes(baseType BaseType, nodes []*yaml.Node) *StringEnumType {
-	stringCases := make([]string, len(nodes))
+	stringCases := make([]string, 0, len(nodes))
 
-	for i, node := range nodes {
-		stringCases[i] = node.Value
+	for _, node := range nodes {
+		// OpenAPI 3.1+ lists null among the enum values of a nullable enum; it is no case of its own.
+		if node.Tag == "!!null" {
+			continue
+		}
+		stringCases = append(stringCases, node.Value)
 	}
 
 	return &StringEnumType{BaseType: baseType, Cases: stringCases}

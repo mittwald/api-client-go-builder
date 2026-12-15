@@ -160,6 +160,12 @@ return `(*Response, *http.Response, error)`.
 - **Explicit nullability.** A schema with exactly one `allOf` entry plus `nullable: true` is a mittwald-specific
   convention meaning "may be explicitly `null`" (as opposed to merely absent, for PATCH semantics) and maps to
   `ExplicitlyNullableType`, not to `OptionalType`.
+- **OpenAPI 3.2 input.** The gateway serves the spec as 3.2 on `?openapiVersion=3.2` and translates `nullable`:
+  `"null"` in the `type` list (ignored by `GuessTypeFromSchema`), `null` in an `enum` (skipped by
+  `NewStringEnumTypeFromYamlNodes`) and `anyOf: [<$ref/allOf/oneOf>, {type: "null"}]` (unwrapped by
+  `nullableComposition`; a single `allOf` becomes `ExplicitlyNullableType` as in 3.0). Generating from 3.0 and
+  from 3.2 must yield the same Go code. The `query` operation (HTTP method `QUERY`, RFC 10008) is emitted with
+  the literal `"QUERY"`, since `net/http` has no constant for it (`httpMethodExpression`).
 - **Debugging comments.** `GeneratorContext.WithDebuggingComments` is hardcoded on, so every generated schema
   file embeds the originating JSON schema as a comment — the fastest way to see why a type came out wrong.
 - The `mittwald-go-client-builder` binary at the repo root is a stale local build artifact, not a tracked file.
