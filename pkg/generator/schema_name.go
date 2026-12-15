@@ -14,10 +14,31 @@ type SchemaName struct {
 	ForceNamedType bool
 }
 
+// reservedFileSuffixes are file name suffixes ("foo_<suffix>.go") that the Go
+// toolchain treats specially: "_test.go" files are only compiled for tests, and
+// files ending in a GOOS or GOARCH name only on that platform.
+var reservedFileSuffixes = map[string]struct{}{
+	"test": {},
+	// GOOS values
+	"aix": {}, "android": {}, "darwin": {}, "dragonfly": {}, "freebsd": {}, "hurd": {}, "illumos": {}, "ios": {},
+	"js": {}, "linux": {}, "nacl": {}, "netbsd": {}, "openbsd": {}, "plan9": {}, "solaris": {}, "wasip1": {},
+	"windows": {}, "zos": {},
+	// GOARCH values
+	"386": {}, "amd64": {}, "amd64p32": {}, "arm": {}, "armbe": {}, "arm64": {}, "arm64be": {}, "loong64": {},
+	"mips": {}, "mipsle": {}, "mips64": {}, "mips64le": {}, "mips64p32": {}, "mips64p32le": {}, "ppc": {},
+	"ppc64": {}, "ppc64le": {}, "riscv": {}, "riscv64": {}, "s390": {}, "s390x": {}, "sparc": {}, "sparc64": {},
+	"wasm": {},
+}
+
 func (n *SchemaName) ForSubtype(subtype string) SchemaName {
+	suffix := strings.ToLower(subtype)
+	if _, reserved := reservedFileSuffixes[suffix]; reserved {
+		suffix += "_type"
+	}
+
 	n2 := *n
 	n2.StructName += util.ConvertToTypename(subtype)
-	n2.PackagePath = strings.Replace(n2.PackagePath, ".go", "_"+strings.ToLower(subtype)+".go", 1)
+	n2.PackagePath = strings.Replace(n2.PackagePath, ".go", "_"+suffix+".go", 1)
 	n2.ForceNamedType = false
 
 	return n2
