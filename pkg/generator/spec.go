@@ -60,9 +60,9 @@ func buildSpec(specByteArray []byte) (*libopenapi.DocumentModel[v3.Document], er
 		return nil, fmt.Errorf("error while opening spec as OpenAPI document: %w", err)
 	}
 
-	model, errs := document.BuildV3Model()
-	if len(errs) > 0 {
-		return nil, fmt.Errorf("many errors while building model: %s", errs)
+	model, err := document.BuildV3Model()
+	if err != nil {
+		return nil, fmt.Errorf("error while building model: %w", err)
 	}
 
 	return model, nil

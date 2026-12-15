@@ -140,7 +140,7 @@ func (c *ClientOperationRequest) buildNewRequestFunction() generator.Statement {
 	receiver := generator.NewFuncReceiver("r", "*"+c.name.StructName)
 	signature := generator.NewFuncSignature("BuildRequest").AddParameters(generator.NewFuncParameter("reqEditors", "...func(req *http.Request) error")).AddReturnTypes("*http.Request", "error")
 
-	method := fmt.Sprintf("http.Method%s", util.UpperFirst(c.operation.Method))
+	method := httpMethodExpression(c.operation.Method)
 
 	errorReturn := generator.NewReturnStatement("nil", "err")
 	funcStmts := []generator.Statement{
@@ -281,4 +281,13 @@ func (c *ClientOperationRequest) EmitReference(ctx *GeneratorContext) string {
 
 func (c *ClientOperationRequest) IsPointerType() bool {
 	return false
+}
+
+// httpMethodExpression returns the Go expression for the HTTP method of an operation key. net/http has no
+// constant for QUERY (RFC 10008, the `query` operation of OpenAPI 3.2), so it is a string literal.
+func httpMethodExpression(operationKey string) string {
+	if strings.EqualFold(operationKey, "query") {
+		return `"QUERY"`
+	}
+	return fmt.Sprintf("http.Method%s", util.UpperFirst(operationKey))
 }
